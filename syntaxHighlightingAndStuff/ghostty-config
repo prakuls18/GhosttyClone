@@ -1,0 +1,19 @@
+# Ghostty visual config copied from Prakul's setup.
+
+font-family = "JetBrainsMonoNL Nerd Font Mono"
+font-size = 12
+font-thicken = true
+font-thicken-strength = 20
+
+background-opacity = 0.90
+macos-titlebar-style = "transparent"
+window-decoration = true
+
+cursor-style = "block"
+copy-on-select = true
+
+theme = Synthwave
+
+# The pane/command-selection fork keeps Ghostty shell integration on by default
+# via `shell-integration = detect`. Leave it enabled for command-section
+# selection to work.
