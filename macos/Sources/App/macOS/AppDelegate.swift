@@ -305,6 +305,7 @@ class AppDelegate: NSObject,
 
         // Setup our menu
         setupMenuImages()
+        setupPaneGroupsMenu()
 
         // Setup signal handlers
         setupSignals()
@@ -1141,6 +1142,67 @@ extension AppDelegate {
         self.menuMoveSplitDividerRight?.setImageIfDesired(systemSymbolName: "arrow.right.to.line")
         self.menuFloatOnTop?.setImageIfDesired(systemSymbolName: "square.filled.on.square")
         self.menuFindParent?.setImageIfDesired(systemSymbolName: "text.page.badge.magnifyingglass")
+    }
+
+    /// Setup the Pane Groups submenu in the Window menu.
+    /// This feature allows users to Cmd+Click panes to select them, then assign to groups 1-9.
+    private func setupPaneGroupsMenu() {
+        // Find the Window menu
+        guard let mainMenu = NSApp.mainMenu,
+              let windowMenuItem = mainMenu.item(withTitle: "Window"),
+              let windowMenu = windowMenuItem.submenu else {
+            return
+        }
+
+        // Create the Pane Groups submenu
+        let paneGroupsMenu = NSMenu(title: "Pane Groups")
+
+        // Add items for assigning to groups 1-9
+        for i in 1...9 {
+            let item = NSMenuItem(
+                title: "Assign to Group \(i)",
+                action: Selector("assignPaneGroup\(i):"),
+                keyEquivalent: "\(i)"
+            )
+            item.keyEquivalentModifierMask = [.command, .control]
+            paneGroupsMenu.addItem(item)
+        }
+
+        paneGroupsMenu.addItem(.separator())
+
+        // Clear group assignment
+        let clearItem = NSMenuItem(
+            title: "Clear Group",
+            action: #selector(BaseTerminalController.clearPaneGroupAction(_:)),
+            keyEquivalent: "0"
+        )
+        clearItem.keyEquivalentModifierMask = [.command, .control]
+        paneGroupsMenu.addItem(clearItem)
+
+        // Clear selection
+        let clearSelectionItem = NSMenuItem(
+            title: "Clear Selection",
+            action: #selector(BaseTerminalController.clearPaneSelectionAction(_:)),
+            keyEquivalent: ""
+        )
+        paneGroupsMenu.addItem(clearSelectionItem)
+
+        // Create the parent menu item
+        let paneGroupsMenuItem = NSMenuItem(title: "Pane Groups", action: nil, keyEquivalent: "")
+        paneGroupsMenuItem.submenu = paneGroupsMenu
+
+        // Find a good position in the Window menu (after Resize Split submenu)
+        var insertIndex = windowMenu.items.count
+        for (index, item) in windowMenu.items.enumerated() {
+            if item.title == "Resize Split" {
+                insertIndex = index + 1
+                break
+            }
+        }
+
+        // Insert separator and the submenu
+        windowMenu.insertItem(.separator(), at: insertIndex)
+        windowMenu.insertItem(paneGroupsMenuItem, at: insertIndex + 1)
     }
 
     /// Sync all of our menu item keyboard shortcuts with the Ghostty configuration.

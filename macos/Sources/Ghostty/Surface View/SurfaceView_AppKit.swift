@@ -626,6 +626,16 @@ extension Ghostty {
             // because there could be some other overlays on top, like search bar
             guard window.contentView?.hitTest(location) == self else { return event }
 
+            // Cmd+Click toggles pane selection for group assignment
+            if event.modifierFlags.contains(.command) &&
+               !event.modifierFlags.contains(.shift) &&
+               !event.modifierFlags.contains(.option) &&
+               !event.modifierFlags.contains(.control) {
+                isSelectedForGroup.toggle()
+                // Consume the event so it doesn't trigger other behaviors
+                return nil
+            }
+
             // We always assume that we're resetting our mouse suppression
             // unless we see the specific scenario below to set it.
             suppressNextLeftMouseUp = false

@@ -51,6 +51,20 @@ extension Ghostty {
         /// True when the surface should show a highlight effect (e.g., when presented via goto_split).
         @Published private(set) var highlighted: Bool = false
 
+        /// True when this pane is selected for group assignment (via Cmd+Click).
+        @Published var isSelectedForGroup: Bool = false
+
+        /// The pane group this surface belongs to (1-9), or nil if not in a group.
+        @Published var paneGroup: Int? = nil
+
+        /// Edges that are shared with adjacent panes in the same group (should not draw border).
+        @Published var groupSharedEdges: Set<PaneGroupEdge> = []
+
+        /// Represents an edge of a pane for group border rendering.
+        enum PaneGroupEdge: Hashable {
+            case top, bottom, left, right
+        }
+
         /// A message sent from `ghostty_surface_t` when a child process exited
         @Published private(set) var childExitedMessage: ChildExitedMessage?
 

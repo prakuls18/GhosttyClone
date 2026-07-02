@@ -241,6 +241,18 @@ fn actionCommands(action: Action.Key) []const Command {
             .description = "Select all text on the screen.",
         }},
 
+        .select_command_section => comptime &.{.{
+            .action = .select_command_section,
+            .title = "Select Command Section",
+            .description = "Select the most recent command, including its prompt and output.",
+        }},
+
+        .unselect_command_section => comptime &.{.{
+            .action = .unselect_command_section,
+            .title = "Unselect Command Section",
+            .description = "Remove the oldest command section from the current selection.",
+        }},
+
         .scroll_to_top => comptime &.{.{
             .action = .scroll_to_top,
             .title = "Scroll to Top",
