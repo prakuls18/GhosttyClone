@@ -1,0 +1,59 @@
+"$schema" = "https://starship.rs/config-schema.json"
+
+# Keep it tight
+add_newline = false
+scan_timeout = 20
+
+# Prompt = directory + cursor only
+format = "$directory$character"
+
+# -----------------------------
+# Directory
+# -----------------------------
+[directory]
+format = "[ $path]($style) "
+style = "bold fg:#36f9f6"
+home_symbol = "~"
+truncation_length = 0
+truncate_to_repo = false
+read_only = " 🔒"
+
+# -----------------------------
+# Prompt character
+# -----------------------------
+[character]
+success_symbol = "[❯❯](bold fg:#f92aad) "
+error_symbol   = "[❯❯](bold fg:#f97e72) "
+
+# -----------------------------
+# Explicitly disable everything else
+# -----------------------------
+[memory_usage]
+disabled = true
+
+[battery]
+disabled = true
+
+[time]
+disabled = true
+
+[cmd_duration]
+disabled = true
+
+[status]
+disabled = true
+
+[git_branch]
+disabled = true
+
+[git_status]
+disabled = true
+
+[os]
+disabled = true
+
+[username]
+disabled = false
+
+[hostname]
+disabled = false
