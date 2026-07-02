@@ -212,6 +212,12 @@ extension Ghostty {
                 // Show a highlight effect when this surface needs attention
                 HighlightOverlay(highlighted: surfaceView.highlighted)
 
+                // Show pane group border if this surface is in a group
+                PaneGroupBorderOverlay(groupNumber: surfaceView.paneGroup, sharedEdges: surfaceView.groupSharedEdges)
+
+                // Show selection overlay when pane is selected for group assignment
+                PaneSelectionOverlay(isSelected: surfaceView.isSelectedForGroup)
+
                 // If our surface is not healthy, then we render an error view over it.
                 if !surfaceView.healthy {
                     Rectangle().fill(ghostty.config.backgroundColor)
@@ -1048,6 +1054,133 @@ extension Ghostty {
                         borderPulse = false
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: Pane Group Overlays
+
+    /// Visual overlay that shows when a pane is selected for group assignment.
+    /// Shows a dashed border to indicate selection state.
+    struct PaneSelectionOverlay: View {
+        let isSelected: Bool
+
+        var body: some View {
+            Rectangle()
+                .strokeBorder(
+                    style: StrokeStyle(lineWidth: 3, dash: [8, 4])
+                )
+                .foregroundColor(Color.white.opacity(0.8))
+                .allowsHitTesting(false)
+                .opacity(isSelected ? 1.0 : 0.0)
+                .animation(.easeInOut(duration: 0.15), value: isSelected)
+        }
+    }
+
+    /// Visual overlay that shows a colored border for panes in a group.
+    /// Only draws borders on edges that are NOT shared with adjacent same-group panes.
+    struct PaneGroupBorderOverlay: View {
+        let groupNumber: Int?
+        let sharedEdges: Set<SurfaceView.PaneGroupEdge>
+
+        private let borderWidth: CGFloat = 3
+        private let glowWidth: CGFloat = 6
+
+        /// Preset colors for groups 1-9
+        private static let groupColors: [Color] = [
+            Color(red: 0.90, green: 0.30, blue: 0.30), // 1: Red
+            Color(red: 0.30, green: 0.70, blue: 0.90), // 2: Blue
+            Color(red: 0.30, green: 0.80, blue: 0.40), // 3: Green
+            Color(red: 0.95, green: 0.75, blue: 0.20), // 4: Yellow
+            Color(red: 0.70, green: 0.40, blue: 0.90), // 5: Purple
+            Color(red: 0.95, green: 0.55, blue: 0.20), // 6: Orange
+            Color(red: 0.40, green: 0.85, blue: 0.85), // 7: Cyan
+            Color(red: 0.90, green: 0.45, blue: 0.70), // 8: Pink
+            Color(red: 0.60, green: 0.60, blue: 0.60), // 9: Gray
+        ]
+
+        private var groupColor: Color {
+            guard let group = groupNumber, group >= 1, group <= 9 else {
+                return .clear
+            }
+            return Self.groupColors[group - 1]
+        }
+
+        var body: some View {
+            GeometryReader { geo in
+                ZStack {
+                    // Draw individual edges (only non-shared ones)
+                    // Top edge
+                    if !sharedEdges.contains(.top) {
+                        edgeView(for: .top, in: geo.size)
+                    }
+                    // Bottom edge
+                    if !sharedEdges.contains(.bottom) {
+                        edgeView(for: .bottom, in: geo.size)
+                    }
+                    // Left edge
+                    if !sharedEdges.contains(.left) {
+                        edgeView(for: .left, in: geo.size)
+                    }
+                    // Right edge
+                    if !sharedEdges.contains(.right) {
+                        edgeView(for: .right, in: geo.size)
+                    }
+
+                    // Group number badge in top-left corner (only if top-left corner is visible)
+                    if let group = groupNumber,
+                       !sharedEdges.contains(.top) || !sharedEdges.contains(.left) {
+                        VStack {
+                            HStack {
+                                Text("\(group)")
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(
+                                        Circle()
+                                            .fill(groupColor)
+                                            .shadow(color: groupColor.opacity(0.5), radius: 4)
+                                    )
+                                    .padding(6)
+                                Spacer()
+                            }
+                            Spacer()
+                        }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .opacity(groupNumber != nil ? 1.0 : 0.0)
+            .animation(.easeInOut(duration: 0.2), value: groupNumber)
+        }
+
+        private func edgeView(for edge: SurfaceView.PaneGroupEdge, in size: CGSize) -> some View {
+            let rect: CGRect = {
+                switch edge {
+                case .top:
+                    CGRect(x: 0, y: 0, width: size.width, height: borderWidth)
+                case .bottom:
+                    CGRect(x: 0, y: size.height - borderWidth, width: size.width, height: borderWidth)
+                case .left:
+                    CGRect(x: 0, y: 0, width: borderWidth, height: size.height)
+                case .right:
+                    CGRect(x: size.width - borderWidth, y: 0, width: borderWidth, height: size.height)
+                }
+            }()
+
+            return ZStack {
+                // Glow effect
+                Rectangle()
+                    .fill(groupColor.opacity(0.3))
+                    .frame(width: rect.width + glowWidth, height: rect.height + glowWidth)
+                    .blur(radius: 3)
+                    .position(x: rect.midX, y: rect.midY)
+
+                // Main border
+                Rectangle()
+                    .fill(groupColor)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
             }
         }
     }

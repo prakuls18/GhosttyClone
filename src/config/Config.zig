@@ -2760,7 +2760,8 @@ keybind: Keybinds = .{},
 ///   * Working directory reporting so new tabs, splits inherit the
 ///     previous terminal's working directory.
 ///
-///   * Prompt marking that enables the "jump_to_prompt" keybinding.
+///   * Prompt marking that enables the "jump_to_prompt",
+///     "select_command_section", and "unselect_command_section" keybindings.
 ///
 ///   * If you're sitting at a prompt, closing a terminal will not ask
 ///     for confirmation.
@@ -6927,12 +6928,12 @@ pub const Keybinds = struct {
             try self.set.put(
                 alloc,
                 .{ .key = .{ .physical = .arrow_up }, .mods = .{ .super = true, .shift = true } },
-                .{ .jump_to_prompt = -1 },
+                .{ .select_command_section = {} },
             );
             try self.set.put(
                 alloc,
                 .{ .key = .{ .physical = .arrow_down }, .mods = .{ .super = true, .shift = true } },
-                .{ .jump_to_prompt = 1 },
+                .{ .unselect_command_section = {} },
             );
 
             // Mac windowing
@@ -7917,6 +7918,50 @@ pub const Keybinds = struct {
         try testing.expect(keybinds.set.bindings.count() > 0);
     }
 };
+
+test "Config default macOS command section keybind" {
+    if (!builtin.target.os.tag.isDarwin()) return;
+
+    const testing = std.testing;
+    var config = try Config.default(testing.allocator);
+    defer config.deinit();
+
+    const shift_cmd_up = config.keybind.set.get(.{
+        .key = .{ .physical = .arrow_up },
+        .mods = .{ .super = true, .shift = true },
+    }).?;
+    switch (shift_cmd_up.value_ptr.*) {
+        .leaf => |leaf| try testing.expectEqual(
+            inputpkg.Binding.Action{ .select_command_section = {} },
+            leaf.action,
+        ),
+        else => return error.UnexpectedDefaultKeybind,
+    }
+
+    const shift_cmd_down = config.keybind.set.get(.{
+        .key = .{ .physical = .arrow_down },
+        .mods = .{ .super = true, .shift = true },
+    }).?;
+    switch (shift_cmd_down.value_ptr.*) {
+        .leaf => |leaf| try testing.expectEqual(
+            inputpkg.Binding.Action{ .unselect_command_section = {} },
+            leaf.action,
+        ),
+        else => return error.UnexpectedDefaultKeybind,
+    }
+
+    const cmd_up = config.keybind.set.get(.{
+        .key = .{ .physical = .arrow_up },
+        .mods = .{ .super = true },
+    }).?;
+    switch (cmd_up.value_ptr.*) {
+        .leaf => |leaf| try testing.expectEqual(
+            inputpkg.Binding.Action{ .jump_to_prompt = -1 },
+            leaf.action,
+        ),
+        else => return error.UnexpectedDefaultKeybind,
+    }
+}
 
 /// See "font-codepoint-map" for documentation.
 pub const RepeatableCodepointMap = struct {

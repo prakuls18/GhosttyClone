@@ -2913,6 +2913,111 @@ pub fn selectOutput(self: *Screen, pin: Pin) ?Selection {
     return .init(hl.start, hl.end, false);
 }
 
+/// Select the most recent command section.
+///
+/// A command section starts at a semantic prompt and includes the prompt,
+/// user input, and command output up to the next prompt. If the cursor is
+/// currently in a prompt or input region, this selects the previous prompt's
+/// command section.
+pub fn selectCommandSection(self: *Screen) ?Selection {
+    if (self.selection) |selection| {
+        const ordered = selection.ordered(self, .forward);
+        const prompt_pin = self.commandSectionPromptPinAtOrBefore(ordered.start()) orelse
+            return null;
+        if (prompt_pin.eql(ordered.start())) {
+            const prev_prompt_pin = self.previousCommandSectionPromptPin(prompt_pin) orelse
+                return ordered;
+            return self.selectCommandSections(prev_prompt_pin, ordered.end());
+        }
+    }
+
+    const prompt_pin = self.commandSectionPromptPin() orelse return null;
+    return self.selectCommandSectionFromPrompt(prompt_pin);
+}
+
+pub const CommandSectionSelection = union(enum) {
+    selection: Selection,
+    clear,
+};
+
+/// Remove the oldest command section from the current command section
+/// selection.
+pub fn unselectCommandSection(self: *Screen) ?CommandSectionSelection {
+    const selection = self.selection orelse return null;
+    const ordered = selection.ordered(self, .forward);
+    const prompt_pin = self.commandSectionPromptPinAtOrBefore(ordered.start()) orelse
+        return null;
+
+    // Only shrink selections that look like command-section selections.
+    if (!prompt_pin.eql(ordered.start())) return null;
+
+    const next_prompt_pin = self.nextCommandSectionPromptPin(prompt_pin) orelse
+        return .clear;
+    if (!next_prompt_pin.isBetween(ordered.start(), ordered.end()))
+        return .clear;
+
+    const next = self.selectCommandSections(next_prompt_pin, ordered.end()) orelse
+        return .clear;
+    return .{ .selection = next };
+}
+
+fn commandSectionPromptPin(self: *Screen) ?Pin {
+    var it = self.cursor.page_pin.promptIterator(.left_up, null);
+    const prompt_pin = it.next() orelse return null;
+
+    return switch (self.cursor.semantic_content) {
+        .prompt, .input => it.next(),
+        .output => prompt_pin,
+    };
+}
+
+fn commandSectionPromptPinAtOrBefore(_: *Screen, pin: Pin) ?Pin {
+    var it = pin.promptIterator(.left_up, null);
+    return it.next();
+}
+
+fn previousCommandSectionPromptPin(_: *Screen, prompt_pin: Pin) ?Pin {
+    const before = prompt_pin.up(1) orelse return null;
+    var it = before.promptIterator(.left_up, null);
+    return it.next();
+}
+
+fn nextCommandSectionPromptPin(_: *Screen, prompt_pin: Pin) ?Pin {
+    var it = prompt_pin.promptIterator(.right_down, null);
+    _ = it.next() orelse return null;
+    return it.next();
+}
+
+fn selectCommandSectionFromPrompt(self: *Screen, prompt_pin: Pin) ?Selection {
+    const prompt = self.pages.highlightSemanticContent(
+        prompt_pin,
+        .prompt,
+    ) orelse return null;
+
+    const end = if (self.pages.highlightSemanticContent(
+        prompt_pin,
+        .output,
+    )) |output|
+        output.end
+    else
+        prompt.end;
+
+    return self.selectCommandSections(prompt.start, end);
+}
+
+fn selectCommandSections(_: *Screen, start: Pin, end: Pin) ?Selection {
+    return .init(start, commandSectionTrimEnd(start, end) orelse return null, false);
+}
+
+fn commandSectionTrimEnd(start: Pin, end: Pin) ?Pin {
+    var cell_it = end.cellIterator(.left_up, start);
+    while (cell_it.next()) |p| {
+        if (p.rowAndCell().cell.hasText()) return p;
+    }
+
+    return null;
+}
+
 pub const LineIterator = struct {
     screen: *const Screen,
     current: ?Pin = null,
@@ -8704,6 +8809,216 @@ test "Screen: selectOutput" {
             .y = 8,
         } }).?) == null);
     }
+}
+
+test "Screen: selectCommandSection at current prompt selects previous command" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("echo hi\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("hi\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+
+    var sel = s.selectCommandSection().?;
+    defer sel.deinit(&s);
+    const contents = try s.selectionString(alloc, .{
+        .sel = sel,
+        .trim = false,
+    });
+    defer alloc.free(contents);
+    try testing.expectEqualStrings("$ echo hi\nhi", contents);
+}
+
+test "Screen: selectCommandSection while output is running" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("make\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("building\nstill building");
+
+    var sel = s.selectCommandSection().?;
+    defer sel.deinit(&s);
+    const contents = try s.selectionString(alloc, .{
+        .sel = sel,
+        .trim = false,
+    });
+    defer alloc.free(contents);
+    try testing.expectEqualStrings("$ make\nbuilding\nstill building", contents);
+}
+
+test "Screen: selectCommandSection command with no output" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("true\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+
+    var sel = s.selectCommandSection().?;
+    defer sel.deinit(&s);
+    const contents = try s.selectionString(alloc, .{
+        .sel = sel,
+        .trim = false,
+    });
+    defer alloc.free(contents);
+    try testing.expectEqualStrings("$ true", contents);
+}
+
+test "Screen: selectCommandSection with soft-wrapped output" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 10, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("long\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("abcdefghijk");
+
+    var sel = s.selectCommandSection().?;
+    defer sel.deinit(&s);
+    const contents = try s.selectionString(alloc, .{
+        .sel = sel,
+        .trim = false,
+    });
+    defer alloc.free(contents);
+    try testing.expectEqualStrings("$ long\nabcdefghijk", contents);
+}
+
+test "Screen: selectCommandSection compounds and unselects command sections" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 10, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("one\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("one\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("two\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("two\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("three\n");
+    s.cursorSetSemanticContent(.output);
+    try s.testWriteString("three\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+
+    const first = s.selectCommandSection().?;
+    {
+        const contents = try s.selectionString(alloc, .{
+            .sel = first,
+            .trim = false,
+        });
+        defer alloc.free(contents);
+        try testing.expectEqualStrings("$ three\nthree", contents);
+    }
+    try s.select(first);
+
+    const second = s.selectCommandSection().?;
+    {
+        const contents = try s.selectionString(alloc, .{
+            .sel = second,
+            .trim = false,
+        });
+        defer alloc.free(contents);
+        try testing.expectEqualStrings("$ two\ntwo\n$ three\nthree", contents);
+    }
+    try s.select(second);
+
+    const shrunk = s.unselectCommandSection().?;
+    switch (shrunk) {
+        .selection => |sel| {
+            const contents = try s.selectionString(alloc, .{
+                .sel = sel,
+                .trim = false,
+            });
+            defer alloc.free(contents);
+            try testing.expectEqualStrings("$ three\nthree", contents);
+            try s.select(sel);
+        },
+
+        .clear => return error.UnexpectedCommandSectionClear,
+    }
+
+    const cleared = s.unselectCommandSection().?;
+    switch (cleared) {
+        .selection => return error.UnexpectedCommandSectionSelection,
+        .clear => {},
+    }
+}
+
+test "Screen: selectCommandSection trims blank semantic input cells" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+    s.cursorSetSemanticContent(.{ .input = .clear_explicit });
+    try s.testWriteString("true");
+
+    const row = s.cursor.page_row;
+    const cells = row.cells.ptr(s.cursor.page_pin.node.data.memory)[0..s.pages.cols];
+    for (6..cells.len) |x| cells[x].semantic_content = .input;
+
+    try s.testWriteString("\n");
+    s.cursorSetSemanticContent(.{ .prompt = .initial });
+    try s.testWriteString("$ ");
+
+    const sel = s.selectCommandSection().?;
+    const contents = try s.selectionString(alloc, .{
+        .sel = sel,
+        .trim = false,
+    });
+    defer alloc.free(contents);
+    try testing.expectEqualStrings("$ true", contents);
+}
+
+test "Screen: selectCommandSection without semantic prompts returns null" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var s = try init(alloc, .{ .cols = 20, .rows = 8, .max_scrollback = 0 });
+    defer s.deinit();
+    try s.testWriteString("plain output");
+
+    try testing.expect(s.selectCommandSection() == null);
 }
 
 test "Screen: selectionString basic" {

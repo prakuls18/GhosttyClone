@@ -1428,6 +1428,127 @@ class BaseTerminalController: NSWindowController,
         ghostty.resetTerminal(surface: surface)
     }
 
+    // MARK: Pane Groups
+
+    /// Recomputes shared edges for all panes based on spatial adjacency in the split tree.
+    private func updatePaneGroupSharedEdges() {
+        // Start by clearing all shared edges so panes not in groups don't keep stale state.
+        for surface in surfaceTree {
+            surface.groupSharedEdges = []
+        }
+
+        guard let root = surfaceTree.root else { return }
+
+        let spatial = root.spatial()
+        let leafSlots: [(surface: Ghostty.SurfaceView, bounds: CGRect)] = spatial.slots.compactMap { slot in
+            guard case .leaf(let surface) = slot.node else { return nil }
+            return (surface, slot.bounds)
+        }
+
+        guard leafSlots.count > 1 else { return }
+
+        let epsilon: CGFloat = 0.0001
+        func rangesOverlap(_ aMin: CGFloat, _ aMax: CGFloat, _ bMin: CGFloat, _ bMax: CGFloat) -> Bool {
+            min(aMax, bMax) - max(aMin, bMin) > epsilon
+        }
+
+        for (index, current) in leafSlots.enumerated() {
+            guard let group = current.surface.paneGroup else { continue }
+
+            var sharedEdges: Set<Ghostty.SurfaceView.PaneGroupEdge> = []
+
+            for (otherIndex, other) in leafSlots.enumerated() where otherIndex != index {
+                guard other.surface.paneGroup == group else { continue }
+
+                // Other pane touches current left edge.
+                if abs(current.bounds.minX - other.bounds.maxX) <= epsilon &&
+                    rangesOverlap(current.bounds.minY, current.bounds.maxY, other.bounds.minY, other.bounds.maxY) {
+                    sharedEdges.insert(.left)
+                }
+
+                // Other pane touches current right edge.
+                if abs(current.bounds.maxX - other.bounds.minX) <= epsilon &&
+                    rangesOverlap(current.bounds.minY, current.bounds.maxY, other.bounds.minY, other.bounds.maxY) {
+                    sharedEdges.insert(.right)
+                }
+
+                // Other pane touches current top edge.
+                if abs(current.bounds.minY - other.bounds.maxY) <= epsilon &&
+                    rangesOverlap(current.bounds.minX, current.bounds.maxX, other.bounds.minX, other.bounds.maxX) {
+                    sharedEdges.insert(.top)
+                }
+
+                // Other pane touches current bottom edge.
+                if abs(current.bounds.maxY - other.bounds.minY) <= epsilon &&
+                    rangesOverlap(current.bounds.minX, current.bounds.maxX, other.bounds.minX, other.bounds.maxX) {
+                    sharedEdges.insert(.bottom)
+                }
+            }
+
+            current.surface.groupSharedEdges = sharedEdges
+        }
+    }
+
+    /// Assign all selected panes (isSelectedForGroup == true) to the given group number.
+    /// If no panes are selected, assign the focused pane.
+    func assignPaneGroup(_ groupNumber: Int) {
+        var assignedAny = false
+
+        // First, try to assign all selected panes
+        for surface in surfaceTree {
+            if surface.isSelectedForGroup {
+                surface.paneGroup = groupNumber
+                surface.isSelectedForGroup = false
+                assignedAny = true
+            }
+        }
+
+        // If no panes were selected, assign the focused pane
+        if !assignedAny, let focused = focusedSurface {
+            focused.paneGroup = groupNumber
+        }
+
+        updatePaneGroupSharedEdges()
+    }
+
+    /// Clear group assignment for all selected panes, or the focused pane if none selected.
+    func clearPaneGroup() {
+        var clearedAny = false
+
+        for surface in surfaceTree {
+            if surface.isSelectedForGroup {
+                surface.paneGroup = nil
+                surface.isSelectedForGroup = false
+                clearedAny = true
+            }
+        }
+
+        if !clearedAny, let focused = focusedSurface {
+            focused.paneGroup = nil
+        }
+
+        updatePaneGroupSharedEdges()
+    }
+
+    /// Clear selection state for all panes without changing group membership.
+    func clearPaneSelection() {
+        for surface in surfaceTree {
+            surface.isSelectedForGroup = false
+        }
+    }
+
+    @IBAction func assignPaneGroup1(_ sender: Any) { assignPaneGroup(1) }
+    @IBAction func assignPaneGroup2(_ sender: Any) { assignPaneGroup(2) }
+    @IBAction func assignPaneGroup3(_ sender: Any) { assignPaneGroup(3) }
+    @IBAction func assignPaneGroup4(_ sender: Any) { assignPaneGroup(4) }
+    @IBAction func assignPaneGroup5(_ sender: Any) { assignPaneGroup(5) }
+    @IBAction func assignPaneGroup6(_ sender: Any) { assignPaneGroup(6) }
+    @IBAction func assignPaneGroup7(_ sender: Any) { assignPaneGroup(7) }
+    @IBAction func assignPaneGroup8(_ sender: Any) { assignPaneGroup(8) }
+    @IBAction func assignPaneGroup9(_ sender: Any) { assignPaneGroup(9) }
+    @IBAction func clearPaneGroupAction(_ sender: Any) { clearPaneGroup() }
+    @IBAction func clearPaneSelectionAction(_ sender: Any) { clearPaneSelection() }
+
     private struct DerivedConfig {
         let macosTitlebarProxyIcon: Ghostty.MacOSTitlebarProxyIcon
         let windowStepResize: Bool

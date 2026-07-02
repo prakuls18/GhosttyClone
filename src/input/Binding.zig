@@ -413,6 +413,18 @@ pub const Action = union(enum) {
     /// Select all text on the screen.
     select_all,
 
+    /// Select the most recent command section.
+    ///
+    /// Requires shell integration. The selection includes the prompt,
+    /// typed command, and command output.
+    select_command_section,
+
+    /// Remove the oldest command section from the current command section
+    /// selection.
+    ///
+    /// Requires shell integration.
+    unselect_command_section,
+
     /// Scroll to the top of the screen.
     scroll_to_top,
 
@@ -1338,6 +1350,8 @@ pub const Action = union(enum) {
             .set_tab_title,
             .clear_screen,
             .select_all,
+            .select_command_section,
+            .unselect_command_section,
             .scroll_to_top,
             .scroll_to_bottom,
             .scroll_to_selection,
@@ -3285,6 +3299,20 @@ test "parse: action no parameters" {
             .action = .{ .ignore = {} },
         },
         try parseSingle("a=ignore"),
+    );
+    try testing.expectEqual(
+        Binding{
+            .trigger = .{ .key = .{ .unicode = 'a' } },
+            .action = .{ .select_command_section = {} },
+        },
+        try parseSingle("a=select_command_section"),
+    );
+    try testing.expectEqual(
+        Binding{
+            .trigger = .{ .key = .{ .unicode = 'a' } },
+            .action = .{ .unselect_command_section = {} },
+        },
+        try parseSingle("a=unselect_command_section"),
     );
     try testing.expectError(Error.InvalidFormat, parseSingle("a=ignore:A"));
 }

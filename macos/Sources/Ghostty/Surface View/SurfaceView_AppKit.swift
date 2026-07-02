@@ -142,6 +142,20 @@ extension Ghostty {
         /// True when the surface should show a highlight effect (e.g., when presented via goto_split).
         @Published private(set) var highlighted: Bool = false
 
+        /// True when this pane is selected for group assignment (via Cmd+Click).
+        @Published var isSelectedForGroup: Bool = false
+
+        /// The pane group this surface belongs to (1-9), or nil if not in a group.
+        @Published var paneGroup: Int? = nil
+
+        /// Edges that are shared with adjacent panes in the same group (should not draw border).
+        @Published var groupSharedEdges: Set<PaneGroupEdge> = []
+
+        /// Represents an edge of a pane for group border rendering.
+        enum PaneGroupEdge: Hashable {
+            case top, bottom, left, right
+        }
+
         // An initial size to request for a window. This will only affect
         // then the view is moved to a new window.
         var initialSize: NSSize?
@@ -660,6 +674,16 @@ extension Ghostty {
             // The clicked location in this window should be this view.
             let location = convert(event.locationInWindow, from: nil)
             guard hitTest(location) == self else { return event }
+
+            // Cmd+Click toggles pane selection for group assignment
+            if event.modifierFlags.contains(.command) &&
+               !event.modifierFlags.contains(.shift) &&
+               !event.modifierFlags.contains(.option) &&
+               !event.modifierFlags.contains(.control) {
+                isSelectedForGroup.toggle()
+                // Consume the event so it doesn't trigger other behaviors
+                return nil
+            }
 
             // We always assume that we're resetting our mouse suppression
             // unless we see the specific scenario below to set it.

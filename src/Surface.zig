@@ -5793,6 +5793,29 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             }
         },
 
+        .select_command_section => {
+            self.renderer_state.mutex.lock();
+            defer self.renderer_state.mutex.unlock();
+
+            const sel = self.io.terminal.screens.active.selectCommandSection() orelse
+                return false;
+            try self.setSelection(sel);
+            try self.queueRender();
+        },
+
+        .unselect_command_section => {
+            self.renderer_state.mutex.lock();
+            defer self.renderer_state.mutex.unlock();
+
+            const result = self.io.terminal.screens.active.unselectCommandSection() orelse
+                return false;
+            switch (result) {
+                .selection => |sel| try self.setSelection(sel),
+                .clear => try self.setSelection(null),
+            }
+            try self.queueRender();
+        },
+
         .inspector => |mode| return try self.rt_app.performAction(
             .{ .surface = self },
             .inspector,
