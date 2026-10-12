@@ -15,7 +15,32 @@ tokens, Conda, Obsidian automation, and project-specific shell functions.
 - `install.sh`: Convenience installer with safe defaults. It does not overwrite
   existing Ghostty or Starship configs unless run with `--force`.
 
-## Automatic Setup
+## Build And Install The Custom macOS App
+
+The `feat/pane-groups-v1.3.1` branch includes the custom pane features on
+Ghostty v1.3.1 and the Darwin static archive build fix. Build the optimized
+app from the repository root:
+
+```sh
+macos/build.nu --configuration ReleaseLocal --action build
+bash macos/postbuild-local-trust.sh --source-app macos/build/ReleaseLocal/Ghostty.app
+```
+
+Use `ReleaseLocal` for everyday use; Debug builds include expensive runtime
+checks. The build requires the repository's Zig version, Nushell, Xcode,
+and the Metal toolchain.
+
+The install script copies the app to `~/Applications/GhosttyDev.app`, sets a
+stable local bundle identifier, adds folder permission descriptions, and signs
+the copy. It resets that app's folder permissions so macOS can prompt again.
+Use `--no-reset-tcc` to preserve existing permissions, or `--target-app` to
+choose a different install path. Run `bash macos/postbuild-local-trust.sh --help`
+for all options.
+
+For shells that unexpectedly lose colors, check `NO_COLOR` and `TERM` in the
+terminal. If `NO_COLOR` is set unintentionally, use `unset NO_COLOR; exec zsh -l`.
+
+## Install The Shell Setup
 
 From this folder:
 
